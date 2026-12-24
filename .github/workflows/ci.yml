@@ -134,3 +134,57 @@ jobs:
           sleep 10
           curl --fail --retry 5 --retry-delay 5 \
             "http://$STAGING_HOST/health"
+
+  deploy-production:
+    name: Deploy to Production EC2
+    runs-on: ubuntu-latest
+    needs: deploy-staging
+    if: github.event_name == 'push'
+
+    environment:
+      name: production
+
+    steps:
+      - name: Configure SSH
+        env:
+          PROD_KEY: ${{ secrets.PROD_SSH_KEY }}
+          PROD_HOST: ${{ secrets.PROD_HOST }}
+        run: |
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          printf '%s\n' "$PROD_KEY" > ~/.ssh/production_key
+          chmod 600 ~/.ssh/production_key
+          ssh-keyscan -H "$PROD_HOST" >> ~/.ssh/known_hosts
+
+      - name: Deploy application
+        env:
+          PROD_HOST: ${{ secrets.PROD_HOST }}
+          PROD_USER: ${{ secrets.PROD_USER }}
+          DOCKER_USER: ${{ secrets.DOCKERHUB_USERNAME }}
+          IMAGE_TAG: ${{ github.sha }}
+        run: |
+          ssh -i ~/.ssh/production_key \
+            "$PROD_USER@$PROD_HOST" \
+            "sudo docker pull $DOCKER_USER/docker-cl-lab:$IMAGE_TAG"
+
+          ssh -i ~/.ssh/production_key \
+            "$PROD_USER@$PROD_HOST" \
+            "sudo docker rm -f docker-cl-lab || true"
+
+          ssh -i ~/.ssh/production_key \
+            "$PROD_USER@$PROD_HOST" \
+            "sudo docker run -d \
+             --name docker-cl-lab \
+             --restart unless-stopped \
+             -p 80:5000 \
+             -e APP_ENV=production \
+             -e APP_VERSION=$IMAGE_TAG \
+             $DOCKER_USER/docker-cl-lab:$IMAGE_TAG"
+
+      - name: Verify production health
+        env:
+          PROD_HOST: ${{ secrets.PROD_HOST }}
+        run: |
+          sleep 10
+          curl --fail --retry 5 --retry-delay 5 \
+            "http://$PROD_HOST/health"
