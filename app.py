@@ -35,7 +35,7 @@ def home():
     <body>
         <div class="card">
             <h1>Docker CI/CD Lab</h1>
-            <h2 class="status">Application Running</h2>
+            <h2 class="status">Applications Running</h2>
             <p>Environment: <strong>{APP_ENV}</strong></p>
             <p>Version: <strong>{APP_VERSION}</strong></p>
             <p>Deployment managed through CI/CD.</p>
